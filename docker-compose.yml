@@ -1,0 +1,46 @@
+services:
+  ingestion:
+    build: ./ingestion
+    ports:
+      - "8080:8080"
+    environment:
+      TENANT_RATE_PER_SEC: "10"
+      TENANT_BURST: "20"
+      SQS_QUEUE_URL: "http://localstack:4566/000000000000/ingestion"
+      AWS_ENDPOINT_URL: "http://localstack:4566"
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+  worker:
+    build: ./worker
+    environment:
+      SQS_QUEUE_URL: "http://localstack:4566/000000000000/ingestion"
+      AWS_ENDPOINT_URL: "http://localstack:4566"
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      LOCAL_DATA_DIR: /data
+    volumes:
+      - lake:/data
+    depends_on:
+      localstack:
+        condition: service_healthy
+
+  localstack:
+    image: localstack/localstack:3
+    environment:
+      SERVICES: sqs
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD", "awslocal", "sqs", "create-queue", "--queue-name", "ingestion"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  lake:

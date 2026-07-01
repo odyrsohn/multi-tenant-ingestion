@@ -1,0 +1,4 @@
+# Runtime dependencies (pinned). Stdlib covers redaction/streaming; boto3 is
+# only imported when SQS/S3 mode is active, so local dev needs no AWS deps.
+boto3==1.34.144
+botocore==1.34.144
