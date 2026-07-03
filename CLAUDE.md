@@ -1,0 +1,48 @@
+# multi-tenant-ingestion
+
+Multi-tenant LLM traffic ingestion (Go) → SQS → PII redaction worker
+(Python) → tenant-isolated S3 data lake. Terraform in `iac/`, region
+`us-east-1`. Diagrams: `docs/architecture.md`. Specs: `docs/sdd/`.
+
+## Components & commands
+
+| Component | Path | Test / lint |
+|---|---|---|
+| Ingestion API (Go 1.22) | `ingestion/` | `go test -race ./...` · `gofmt -l .` · `go vet ./...` |
+| Redaction worker (Py 3.12) | `worker/` | `python3 -m unittest discover -s tests` · `ruff check .` · `ruff format --check .` |
+| Terraform | `iac/` | `terraform fmt -check -recursive` · `terraform init -backend=false && terraform validate` |
+
+Local stack: `docker compose up --build` (LocalStack SQS, API on :8080).
+Worker without AWS: `python3 worker/worker.py --local-file <file>.jsonl`.
+
+## Hard conventions
+
+- **Tags**: every AWS resource inherits the five `app:*` cost tags from the
+  provider `default_tags` block in `iac/main.tf`. Never set `app:*` tags on
+  individual resources.
+- **Tenant isolation**: all objects live under `tenants/<tenant_id>/...`;
+  IAM in `iac/iam.tf` is prefix-scoped per tenant. `worker/storage.py::object_key`
+  rejects tenant IDs containing `/` or `..` — keep it that way.
+- **Redaction is byte-level and in place**: `worker/redaction.py` masks a
+  `bytearray` through `memoryview`; never introduce a code path that copies
+  the full payload. New patterns must fit within `MAX_PII_SPAN` (64 bytes)
+  or raise it deliberately (it sizes the chunk-overlap carry).
+- **Over-masking is the safe direction**: false-positive masking of digit
+  runs is acceptable; leaking PII is not. Tests assert on matcher stats when
+  patterns overlap (see `test_redaction.py::test_credit_card_requires_luhn`).
+- **Secrets**: none today. If one is added, declare an SSM SecureString at
+  `/projects/multi-tenant-ingestion/<NAME>` with `ignore_changes = [value]`
+  (see `iac/README.md`) — never a plain env var or tfvars entry.
+- **Rate limiter**: per-tenant token bucket in `ingestion/ratelimit/`; lazy
+  refill, no timer goroutines, janitor evicts idle tenants. Tune via
+  `TENANT_RATE_PER_SEC` / `TENANT_BURST` env vars, not code constants.
+
+## Workflow
+
+- PRs run lint/tests, `terraform validate`, `tflint`, and post a
+  `terraform plan` comment; merge to `main` applies and deploys (OIDC).
+- `.claude/skills/` holds step-by-step guides for the five most common
+  changes (new PII pattern, new tenant, rate-limit tuning, new IaC
+  resource, local E2E smoke).
+- Specs in `docs/sdd/specs/` are spec-anchored: behavior changes start by
+  updating the matching `SPEC-*` requirement and its Anchors table.
