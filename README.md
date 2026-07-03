@@ -55,6 +55,31 @@ python worker/worker.py --local-file samples.jsonl           # file-based dev ru
 Hammer one tenant to see the 429 path: the limiter defaults to
 `TENANT_RATE_PER_SEC=50`, `TENANT_BURST=100`, isolated per `tenant_id`.
 
+## Synthetic traffic & leak verification
+
+`tools/trafficgen/` generates realistic traffic (configurable mix of healthy
+records, failure shapes, embedded PII, safety tripwires; Zipf tenant skew;
+deterministic seeds) and leak-scans the lake after redaction:
+
+```bash
+cd tools/trafficgen
+python3 trafficgen.py generate --mode dir --count 1000 --seed 42 --out /tmp/t
+for f in /tmp/t/*.jsonl; do LOCAL_DATA_DIR=/tmp/lake python3 ../../worker/worker.py --local-file "$f"; done
+python3 trafficgen.py verify --lake /tmp/lake     # exit 1 on any PII leak
+```
+
+`--mode api` drives the live API (tallies 202/429), `--mode s3` feeds a
+deployed lake. Details: [tools/trafficgen/README.md](tools/trafficgen/README.md).
+
+## Dashboards & alarms
+
+Terraform provisions two CloudWatch dashboards per env: **`…-business`**
+(estimated charges by service, ingested volume/day, lake size by storage
+tier + Cost Explorer tag link) and **`…-ops`** (queue depth, oldest-message
+age, throughput, DLQ, throttles, redactions, alarm status). Queue-health
+alarms (message age, backlog, DLQ non-empty, DLQ rising) notify the
+`ops-alerts` SNS topic — set `ops_alert_email` to subscribe.
+
 ## Deployment
 
 1. PR → CI runs Go/Python lint+tests, `terraform validate`, `tflint`, and

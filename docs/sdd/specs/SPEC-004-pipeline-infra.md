@@ -38,6 +38,21 @@ deployment path are all IaC-defined (`iac/`, region `us-east-1`).
 - **REQ-INF-7** Secrets (when introduced) are SSM SecureStrings at
   `/projects/multi-tenant-ingestion/<NAME>` declared in Terraform with
   `ignore_changes = [value]`; values set manually (see `iac/README.md`).
+- **REQ-INF-8** Queue-health alarms notify the ops SNS topic (with
+  `ok_actions` and `treat_missing_data = notBreaching`):
+  oldest-message age > threshold (worker stalled), sustained backlog,
+  DLQ non-empty, and DLQ *rising* (growth-rate metric math — active
+  poisoning, distinct from a parked one-off).
+- **REQ-INF-9** Two CloudWatch dashboards exist per env: **business**
+  (estimated AWS charges by service, ingested volume/day, data-lake size by
+  storage tier, object count, Cost Explorer tag link) and **ops** (queue
+  depth + oldest-message age, throughput, DLQ depth, throttled requests,
+  redacted records, alarm status). Billing widgets read `AWS/Billing` in
+  us-east-1 and require billing alerts enabled once per account.
+- **REQ-INF-10** The API logs a structured `tenant throttled` event per 429
+  and the worker logs redaction hits; metric filters lift these into the
+  `Ingestion/<env>` namespace (`ThrottledRequests`, `RedactedRecords`).
+  These log/metric names are a compatibility contract.
 
 ## Anchors
 
@@ -50,6 +65,9 @@ deployment path are all IaC-defined (`iac/`, region `us-east-1`).
 | REQ-INF-5 | `iac/main.tf` `default_tags` | grep: no `app:` tags outside main.tf |
 | REQ-INF-6 | `.github/workflows/ci-cd.yml` | CI run itself |
 | REQ-INF-7 | convention in `iac/README.md` | n/a (none declared yet) |
+| REQ-INF-8 | `iac/observability.tf` alarms; `iac/sqs.tf` `dlq_not_empty` | validate + plan review |
+| REQ-INF-9 | `iac/observability.tf` `aws_cloudwatch_dashboard.business` / `.ops` | validate + console review after apply |
+| REQ-INF-10 | `ingestion/server/server.go` throttle log; `worker/worker.py` redaction log; filters in `iac/observability.tf` | `server_test.go` 429 path; filter/pattern review |
 
 ## Verification
 

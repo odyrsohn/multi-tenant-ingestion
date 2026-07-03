@@ -46,3 +46,14 @@ Worker without AWS: `python3 worker/worker.py --local-file <file>.jsonl`.
   resource, local E2E smoke).
 - Specs in `docs/sdd/specs/` are spec-anchored: behavior changes start by
   updating the matching `SPEC-*` requirement and its Anchors table.
+
+## Test data
+
+`tools/trafficgen/` generates synthetic traffic (failure/PII/safety mixes,
+Zipf tenants, `--seed` deterministic) with three sinks (`dir`/`api`/`s3`) and
+a `verify` leak-scanner for the lake. Run its tests from `tools/trafficgen/`:
+`python3 -m unittest discover -s tests`.
+
+Metrics contract: the `tenant throttled` log message and the
+`ThrottledRequests`/`RedactedRecords` metric names feed CloudWatch filters
+and dashboards (`iac/observability.tf`) — never rename them.

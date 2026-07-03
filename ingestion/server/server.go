@@ -61,6 +61,9 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !s.limiter.Allow(rec.TenantID) {
+		// Structured throttle event: a CloudWatch metric filter counts these
+		// into the ThrottledRequests metric (iac/observability.tf).
+		s.logger.Warn("tenant throttled", "tenant_id", rec.TenantID)
 		w.Header().Set("Retry-After", "1")
 		writeErr(w, http.StatusTooManyRequests, "tenant rate limit exceeded")
 		return

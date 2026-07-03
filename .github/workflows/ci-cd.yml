@@ -49,6 +49,14 @@ jobs:
           ruff format --check .
       - name: Test
         run: python -m unittest discover -s tests -v
+      - name: Lint trafficgen
+        working-directory: tools/trafficgen
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Test trafficgen
+        working-directory: tools/trafficgen
+        run: python -m unittest discover -s tests -v
 
   terraform-checks:
     runs-on: ubuntu-latest
