@@ -38,6 +38,19 @@ malformed input rather than enqueue garbage.
   attribute and a server-set `received_at` (UTC).
 - **REQ-API-7** Without `SQS_QUEUE_URL` the API runs in a local log-sink
   mode (dev), logging instead of publishing.
+- **REQ-API-8** The record schema carries optional slice-dimension fields:
+  `lang` (BCP-47), `client.platform`/`client.os_version`/`client.app_version`,
+  and `model` (serving model). All optional; `lang` is trimmed and
+  `client.platform` is lowercased on ingest so casing doesn't fragment
+  slices.
+- **REQ-API-9** The API emits structured JSON logs (canonical envelope:
+  `service`, `env`, snake_case `msg` event name) via `log/slog`. Events:
+  `tenant_throttled` (`tenant_id`, `failure_mode=rate_limited`),
+  `publish_failed` (`tenant_id`, `failure_mode=publish_error`), and a
+  **sampled** `record_ingested` (1-in-`INGEST_LOG_SAMPLE`, default 100)
+  carrying `tenant_id` + whichever of `lang`/`serving_model`/
+  `client_platform`/`client_os_version` are present. Event names and these
+  keys are a compatibility contract (metric filters, saved queries).
 
 ## Design notes
 
@@ -56,6 +69,8 @@ the idle TTL. Graceful shutdown drains via `http.Server.Shutdown`.
 | REQ-API-5 | `ratelimit.go` `janitor`, `evictIdle` | `TestEviction`, `TestConcurrentAccess` |
 | REQ-API-6 | `ingestion/queue/queue.go` `SQSPublisher.Publish` | covered via `capturePublisher` in server tests |
 | REQ-API-7 | `ingestion/queue/queue.go` `LogPublisher`; wiring in `main.go` | manual (see skill `run-e2e-smoke`) |
+| REQ-API-8 | `server.go` `Client`, `Record.normalize` | `server_test.go` `TestRecordIngestedCarriesSliceDimensions` |
+| REQ-API-9 | `server.go` throttle/publish/ingested log calls; `main.go` base `.With(...)` attrs | `TestRateLimitReturns429`, `TestQueueFailureReturns502`, `TestRecordIngestedCarriesSliceDimensions`, `TestRecordIngestedSampling` |
 
 ## Verification
 

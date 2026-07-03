@@ -15,6 +15,35 @@ def factory(seed=42, tenants=10, zipf_s=1.2):
     return tg.RecordFactory(random.Random(seed), tenants, zipf_s)
 
 
+class TestSliceDimensions(unittest.TestCase):
+    """The generator's default output must exercise all five on-call slice
+    dimensions: tenant, failure mode (kind), language, client/environment,
+    serving model."""
+
+    def test_default_record_carries_lang_client_model(self):
+        rec = factory().build("healthy")
+        self.assertIn("lang", rec)
+        self.assertIn("client", rec)
+        self.assertIn("platform", rec["client"])
+        self.assertIn("model", rec)
+
+    def test_client_platform_normalized_lowercase(self):
+        rec = factory().build("healthy")
+        self.assertEqual(rec["client"]["platform"], rec["client"]["platform"].lower())
+
+    def test_dimension_disabled_when_spec_empty(self):
+        f = tg.RecordFactory(random.Random(1), 5, 1.2, langs="", clients="", models="")
+        rec = f.build("healthy")
+        self.assertNotIn("lang", rec)
+        self.assertNotIn("client", rec)
+        self.assertNotIn("model", rec)
+
+    def test_parse_clients_shape(self):
+        parsed = tg.parse_clients("aaos:12=20,chromeos:120=30")
+        platforms = {p for p, _, _ in parsed}
+        self.assertEqual(platforms, {"aaos", "chromeos"})
+
+
 class TestMixParsing(unittest.TestCase):
     def test_default_mix_normalizes(self):
         mix = tg.parse_mix(tg.DEFAULT_MIX)

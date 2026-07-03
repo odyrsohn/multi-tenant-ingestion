@@ -50,10 +50,23 @@ Worker without AWS: `python3 worker/worker.py --local-file <file>.jsonl`.
 ## Test data
 
 `tools/trafficgen/` generates synthetic traffic (failure/PII/safety mixes,
-Zipf tenants, `--seed` deterministic) with three sinks (`dir`/`api`/`s3`) and
-a `verify` leak-scanner for the lake. Run its tests from `tools/trafficgen/`:
-`python3 -m unittest discover -s tests`.
+Zipf tenants, `--seed` deterministic; default `--langs`/`--clients`/`--models`
+mixes so every generated record carries all five on-call slice dimensions)
+with three sinks (`dir`/`api`/`s3`) and a `verify` leak-scanner for the lake.
+Run its tests from `tools/trafficgen/`: `python3 -m unittest discover -s tests`.
 
-Metrics contract: the `tenant throttled` log message and the
-`ThrottledRequests`/`RedactedRecords` metric names feed CloudWatch filters
-and dashboards (`iac/observability.tf`) — never rename them.
+## Structured logging (canonical envelope)
+
+Both services emit single-line JSON: `time`, `level`, `msg` (a **stable
+snake_case event name**, not prose), `service`, `env`, plus whichever
+slice-dimension keys are known: `tenant_id`, `failure_mode`, `lang`,
+`client_platform`/`client_os_version`, `serving_model`, `record_id`. Go uses
+`log/slog` with base attrs via `.With(...)`; Python uses `worker/obslog.py`
+(`configure()` once, `log_event(logger, "event_name", **fields)`
+everywhere). **Never log prompt/response content.**
+
+Event names + field keys are a compatibility contract — CloudWatch metric
+filters (`iac/observability.tf`) and the five saved Logs Insights queries
+(`iac/queries.tf`: `by-tenant`, `by-failure-mode`, `by-language`,
+`by-client`, `by-serving-model`) match on them. Renaming one means moving
+the filter/query in the same change. Full design: `.plan/standardized-logging.md`.

@@ -49,10 +49,20 @@ deployment path are all IaC-defined (`iac/`, region `us-east-1`).
   depth + oldest-message age, throughput, DLQ depth, throttled requests,
   redacted records, alarm status). Billing widgets read `AWS/Billing` in
   us-east-1 and require billing alerts enabled once per account.
-- **REQ-INF-10** The API logs a structured `tenant throttled` event per 429
-  and the worker logs redaction hits; metric filters lift these into the
-  `Ingestion/<env>` namespace (`ThrottledRequests`, `RedactedRecords`).
-  These log/metric names are a compatibility contract.
+- **REQ-INF-10** Both services log the canonical envelope (`service`, `env`,
+  snake_case `msg` event name; see SPEC-001 REQ-API-9, SPEC-002 REQ-RED-9/10)
+  to stdout, captured into per-service CloudWatch log groups
+  (`.../ingestion`, `.../worker`). Metric filters match on `$.msg` (not
+  free text) and lift `tenant_throttled` → `ThrottledRequests`,
+  `record_redacted` → `RedactedRecords`, `record_unprocessable` →
+  `UnprocessableRecords`, all in the `Ingestion/<env>` namespace. Event
+  names + these metric names are a compatibility contract — renaming either
+  must move filters and dashboards atomically.
+- **REQ-INF-11** Five saved CloudWatch Logs Insights queries
+  (`aws_cloudwatch_query_definition`, named `<app>-<env>/<slice>`) give
+  on-call the standard slices without hand-written queries: `by-tenant`,
+  `by-failure-mode`, `by-language`, `by-client`, `by-serving-model`. Each
+  filters/groups on canonical envelope keys only.
 
 ## Anchors
 
@@ -67,7 +77,8 @@ deployment path are all IaC-defined (`iac/`, region `us-east-1`).
 | REQ-INF-7 | convention in `iac/README.md` | n/a (none declared yet) |
 | REQ-INF-8 | `iac/observability.tf` alarms; `iac/sqs.tf` `dlq_not_empty` | validate + plan review |
 | REQ-INF-9 | `iac/observability.tf` `aws_cloudwatch_dashboard.business` / `.ops` | validate + console review after apply |
-| REQ-INF-10 | `ingestion/server/server.go` throttle log; `worker/worker.py` redaction log; filters in `iac/observability.tf` | `server_test.go` 429 path; filter/pattern review |
+| REQ-INF-10 | `iac/observability.tf` log groups + `throttled`/`redacted`/`unprocessable` metric filters; emitters in `server.go`/`worker.py` | `server_test.go`, `test_worker.py` structured-event tests; live E2E in `.plan/standardized-logging.md` |
+| REQ-INF-11 | `iac/queries.tf` `aws_cloudwatch_query_definition.oncall` | `terraform validate`; query text review against emitted field names |
 
 ## Verification
 

@@ -26,11 +26,12 @@ resource "aws_cloudwatch_log_group" "worker" {
   retention_in_days = 30
 }
 
-# 429s emitted by the API (structured slog warn "tenant throttled").
+# 429s emitted by the API (structured slog warn "tenant_throttled").
+# Event name is a compatibility contract — see .plan/standardized-logging.md.
 resource "aws_cloudwatch_log_metric_filter" "throttled" {
   name           = "${var.app_name}-${var.env}-throttled-requests"
   log_group_name = aws_cloudwatch_log_group.ingestion.name
-  pattern        = "{ $.msg = \"tenant throttled\" }"
+  pattern        = "{ $.msg = \"tenant_throttled\" }"
 
   metric_transformation {
     name      = "ThrottledRequests"
@@ -39,14 +40,28 @@ resource "aws_cloudwatch_log_metric_filter" "throttled" {
   }
 }
 
-# Records where the worker actually masked PII spans.
+# Records where the worker actually masked PII spans ("record_redacted").
 resource "aws_cloudwatch_log_metric_filter" "redacted" {
   name           = "${var.app_name}-${var.env}-redacted-records"
   log_group_name = aws_cloudwatch_log_group.worker.name
-  pattern        = "redacted"
+  pattern        = "{ $.msg = \"record_redacted\" }"
 
   metric_transformation {
     name      = "RedactedRecords"
+    namespace = "Ingestion/${var.env}"
+    value     = "1"
+  }
+}
+
+# Poison messages the worker could not process (feeds the same "audit trail"
+# the on-call by-tenant query relies on for outage correlation).
+resource "aws_cloudwatch_log_metric_filter" "unprocessable" {
+  name           = "${var.app_name}-${var.env}-unprocessable-records"
+  log_group_name = aws_cloudwatch_log_group.worker.name
+  pattern        = "{ $.msg = \"record_unprocessable\" }"
+
+  metric_transformation {
+    name      = "UnprocessableRecords"
     namespace = "Ingestion/${var.env}"
     value     = "1"
   }

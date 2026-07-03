@@ -38,6 +38,17 @@ instead of building redacted copies.
   (`RedactionStats`) for observability and tests.
 - **REQ-RED-8** `process_record` redacts both `prompt` and `response`,
   marks `pii_redacted: true`, and must not mutate the input record.
+- **REQ-RED-9** All worker logging is structured JSON (canonical envelope:
+  `service=redaction-worker`, `env`, snake_case `msg` event name) via
+  `obslog`. On any hit, `record_redacted` fires with `tenant_id`,
+  `record_id`, and — when present on the record — `lang`,
+  `client_platform`, `serving_model`, `hits` (total), `hits_by_kind`
+  (per-pattern count for *this record*). Content (prompt/response) is never
+  included in the envelope. Silent (no event) when a record has zero hits.
+- **REQ-RED-10** Poison messages (SQS mode) emit `record_unprocessable` at
+  ERROR with `failure_mode=poison_message`, `message_id`, `error` — never
+  crash the consume loop. Local-file mode emits one `worker_sweep_summary`
+  per file with `bytes_processed` and cumulative `hits_by_kind`.
 
 ## Design notes
 
@@ -58,6 +69,8 @@ direction of error is over-masking.
 | REQ-RED-6 | `MAX_PII_SPAN`; ctor guard | `test_chunk_size_must_exceed_overlap` |
 | REQ-RED-7 | `RedactionStats` | asserted across `TestStreaming` |
 | REQ-RED-8 | `worker/worker.py` `process_record` | `tests/test_worker.py` `TestProcessRecord` |
+| REQ-RED-9 | `worker/obslog.py`; `process_record` event | `test_worker.py` `test_redaction_emits_structured_event_with_slice_dims`, `test_no_redaction_event_when_clean`; `tests/test_obslog.py` |
+| REQ-RED-10 | `worker.py` `run_sqs_loop` except-branch, `run_local` summary | manual (SQS path); `worker_sweep_summary` verified in `.plan/standardized-logging.md` E2E |
 
 ## Verification
 

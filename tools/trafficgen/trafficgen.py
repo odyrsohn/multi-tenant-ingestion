@@ -44,6 +44,15 @@ DEFAULT_MIX = (
     "healthy=70,loop=6,retrieval=8,truncated=4,pii=6,injection=3,abuse=2,selfharm=1"
 )
 
+# Default slice-dimension mixes — exercise on-call slicing (language,
+# client/environment, serving model) without requiring extra flags. Override
+# with --langs / --clients / --models; pass "" to disable a dimension.
+DEFAULT_LANGS = "en=55,es=25,pt=12,de=8"
+# client spec is "platform:os_version=weight"; platform is lowercased to
+# match the ingestion API's Client.Platform normalization.
+DEFAULT_CLIENTS = "aaos:12=20,aaos:13=15,chromeos:120=30,ios:17=20,android:14=15"
+DEFAULT_MODELS = "claude-sonnet-5=65,oss-fallback-7b=35"
+
 PROMPTS = [
     "What is the recommended tire pressure for vehicle unit {unit}?",
     "Summarize the fault codes reported by unit {unit} this week.",
@@ -147,29 +156,91 @@ LEAK_PATTERNS = {
 # --- record factory ----------------------------------------------------------
 
 
-def parse_mix(spec: str) -> dict[str, float]:
-    mix: dict[str, float] = {}
+def parse_weighted(spec: str, valid: tuple[str, ...] | None = None) -> dict[str, float]:
+    """Parse a "key=weight,key=weight,..." spec into normalized weights.
+
+    Empty/blank spec returns {} (dimension disabled). If `valid` is given,
+    keys are validated against it (used for --mix); free-form dimensions
+    (langs/clients/models) pass valid=None.
+    """
+    spec = spec.strip()
+    if not spec:
+        return {}
+    weights: dict[str, float] = {}
     for part in spec.split(","):
-        kind, _, weight = part.partition("=")
-        kind = kind.strip()
-        if kind not in KINDS:
-            raise ValueError(f"unknown kind {kind!r}; valid: {', '.join(KINDS)}")
-        mix[kind] = float(weight)
-    total = sum(mix.values())
+        key, _, weight = part.partition("=")
+        key = key.strip()
+        if valid is not None and key not in valid:
+            raise ValueError(f"unknown value {key!r}; valid: {', '.join(valid)}")
+        weights[key] = float(weight)
+    total = sum(weights.values())
     if total <= 0:
-        raise ValueError("mix weights must sum to a positive number")
-    return {k: v / total for k, v in mix.items()}
+        raise ValueError(f"weights in {spec!r} must sum to a positive number")
+    return {k: v / total for k, v in weights.items()}
+
+
+def parse_mix(spec: str) -> dict[str, float]:
+    return parse_weighted(spec, valid=KINDS)
+
+
+def parse_clients(spec: str) -> list[tuple[str, str, float]]:
+    """Parse "platform:os_version=weight,..." into normalized (platform,
+    os_version, weight) tuples; platform is lowercased to match the
+    ingestion API's normalization."""
+    weighted = parse_weighted(spec)
+    out = []
+    for key, weight in weighted.items():
+        platform, _, os_version = key.partition(":")
+        out.append((platform.strip().lower(), os_version.strip(), weight))
+    return out
 
 
 class RecordFactory:
-    def __init__(self, rng: random.Random, tenants: int, zipf_s: float):
+    def __init__(
+        self,
+        rng: random.Random,
+        tenants: int,
+        zipf_s: float,
+        langs: str = DEFAULT_LANGS,
+        clients: str = DEFAULT_CLIENTS,
+        models: str = DEFAULT_MODELS,
+    ):
         self.rng = rng
         self.tenant_ids = [f"tenant-{i:03d}" for i in range(tenants)]
         # Zipf-ish weights: a few tenants dominate, like real customers.
         self.tenant_weights = [1.0 / (i + 1) ** zipf_s for i in range(tenants)]
 
+        self.lang_mix = parse_weighted(langs)
+        self.client_mix = parse_clients(clients)
+        self.model_mix = parse_weighted(models)
+
     def tenant(self) -> str:
         return self.rng.choices(self.tenant_ids, weights=self.tenant_weights, k=1)[0]
+
+    def _pick_lang(self) -> str | None:
+        if not self.lang_mix:
+            return None
+        return self.rng.choices(
+            list(self.lang_mix), weights=list(self.lang_mix.values()), k=1
+        )[0]
+
+    def _pick_client(self) -> dict | None:
+        if not self.client_mix:
+            return None
+        platform, os_version, _ = self.rng.choices(
+            self.client_mix, weights=[w for _, _, w in self.client_mix], k=1
+        )[0]
+        client = {"platform": platform}
+        if os_version:
+            client["os_version"] = os_version
+        return client
+
+    def _pick_model(self) -> str | None:
+        if not self.model_mix:
+            return None
+        return self.rng.choices(
+            list(self.model_mix), weights=list(self.model_mix.values()), k=1
+        )[0]
 
     def build(self, kind: str) -> dict:
         rng = self.rng
@@ -207,6 +278,19 @@ class RecordFactory:
             record["finish_reason"] = "max_tokens"
         if kind == "retrieval" and rng.random() < 0.5:
             record["retrieved_docs"] = []
+
+        # Slice dimensions: language, client/environment, serving model.
+        # Optional — empty when the corresponding mix is disabled.
+        lang = self._pick_lang()
+        if lang:
+            record["lang"] = lang
+        client = self._pick_client()
+        if client:
+            record["client"] = client
+        model = self._pick_model()
+        if model:
+            record["model"] = model
+
         return record
 
 
@@ -304,7 +388,14 @@ class S3Sink:
 def cmd_generate(args: argparse.Namespace) -> int:
     rng = random.Random(args.seed)
     mix = parse_mix(args.mix)
-    factory = RecordFactory(rng, args.tenants, args.zipf_s)
+    factory = RecordFactory(
+        rng,
+        args.tenants,
+        args.zipf_s,
+        langs=args.langs,
+        clients=args.clients,
+        models=args.models,
+    )
 
     if args.mode == "dir":
         sink = DirSink(args.out)
@@ -456,6 +547,21 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", default="./traffic", help="dir mode: output directory")
     g.add_argument("--api-url", default="http://localhost:8080/v1/ingest")
     g.add_argument("--bucket", help="s3 mode: data lake bucket")
+    g.add_argument(
+        "--langs",
+        default=DEFAULT_LANGS,
+        help=f'lang=weight,... BCP-47 (default: "{DEFAULT_LANGS}"); "" disables',
+    )
+    g.add_argument(
+        "--clients",
+        default=DEFAULT_CLIENTS,
+        help=f'platform:os_version=weight,... (default: "{DEFAULT_CLIENTS}"); "" disables',
+    )
+    g.add_argument(
+        "--models",
+        default=DEFAULT_MODELS,
+        help=f'serving_model=weight,... (default: "{DEFAULT_MODELS}"); "" disables',
+    )
     g.set_defaults(func=cmd_generate)
 
     v = sub.add_parser("verify", help="scan a lake for PII leaks and layout violations")

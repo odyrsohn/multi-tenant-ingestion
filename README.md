@@ -80,6 +80,18 @@ age, throughput, DLQ, throttles, redactions, alarm status). Queue-health
 alarms (message age, backlog, DLQ non-empty, DLQ rising) notify the
 `ops-alerts` SNS topic — set `ops_alert_email` to subscribe.
 
+## Structured logging & on-call slicing
+
+Both services emit single-line JSON with a canonical envelope (`service`,
+`env`, a stable snake_case `msg` event name) plus, whenever known, five
+slice dimensions: `tenant_id`, `failure_mode`, `lang`, `client_platform`/
+`client_os_version`, `serving_model`. Five saved CloudWatch Logs Insights
+queries (`iac/queries.tf`) answer the standard on-call questions —
+"Tenant A only", "which failure mode", "Spanish-only", "AAOS 12 only",
+"model A vs model B" — by editing one literal. Details:
+[.claude/skills/slice-logs-oncall](.claude/skills/slice-logs-oncall/SKILL.md),
+design: [.plan/standardized-logging.md](.plan/standardized-logging.md).
+
 ## Deployment
 
 1. PR → CI runs Go/Python lint+tests, `terraform validate`, `tflint`, and

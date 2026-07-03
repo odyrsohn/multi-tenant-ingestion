@@ -14,7 +14,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-log = logging.getLogger(__name__)
+import obslog
+
+# Root logger's handler/formatter is installed by obslog.configure() in
+# worker.py's entrypoint; this logger just needs a name for propagation.
+log = logging.getLogger("redaction-worker.storage")
 
 
 def object_key(tenant_id: str, record_id: str | None = None) -> str:
@@ -58,7 +62,7 @@ class LocalCommitter:
         path = self.root / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, indent=2))
-        log.info("committed %s", path)
+        obslog.log_event(log, "record_committed", tenant_id=tenant_id, path=str(path))
         return str(path)
 
 
