@@ -37,8 +37,8 @@ One bucket serves all tenants; isolation must therefore be structural
 |---|---|---|
 | REQ-ISO-1 | `worker/storage.py` `object_key` | `tests/test_worker.py` `test_key_is_tenant_prefixed`, `test_local_commit_lands_under_tenant_prefix` |
 | REQ-ISO-2 | `object_key` validation | `test_path_traversal_rejected` |
-| REQ-ISO-3 | `iac/iam.tf` `aws_iam_policy.tenant_prefix` | `terraform validate` + plan review |
-| REQ-ISO-4 | `iac/iam.tf` worker/ingestion role policies | plan review |
+| REQ-ISO-3 | `iac/aws/iam.tf` `aws_iam_policy.tenant_prefix` | `terraform validate` + plan review |
+| REQ-ISO-4 | `iac/aws/iam.tf` worker/ingestion role policies | plan review |
 | REQ-ISO-5 | see SPEC-001 anchors | `TestTenantIsolation` |
 
 ## Verification

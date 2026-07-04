@@ -11,12 +11,16 @@ Spec anchor: `docs/sdd/specs/SPEC-003-tenant-isolation.md`.
 
 ## Steps
 
-1. Add the tenant ID to the `tenants` list in `iac/variables.tf` (or the
-   env tfvars if one is in use). IDs must be path-safe: no `/`, no `..`
+1. Add the tenant ID to the `tenants` list in **both roots'** variables
+   (`iac/aws/variables.tf` AND `iac/azure/variables.tf` — multi-cloud rule).
+   IDs must be path-safe: no `/`, no `..`
    (`worker/storage.py::object_key` rejects them at runtime anyway).
-2. `terraform plan` — expect exactly one new resource:
+2. `terraform plan` on the active root — AWS: expect one new
    `aws_iam_policy.tenant_prefix["<id>"]` scoping S3 access to
-   `tenants/<id>/*` with `s3:prefix`-conditioned listing.
+   `tenants/<id>/*`. Azure: the ABAC role assignment is only created once
+   the tenant's Entra principal id is added to `tenant_principal_ids`
+   (`iac/azure/rbac.tf`) — the prefix condition is the `s3:prefix`
+   translation.
 3. Apply via the normal flow (merge to main → CI applies). The policy ARN
    appears in the `tenant_policy_arns` output; attach it to the tenant's
    consumer principal out-of-band.

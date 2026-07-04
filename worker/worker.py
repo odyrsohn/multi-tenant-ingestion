@@ -73,7 +73,7 @@ def run_sqs_loop(queue_url: str) -> None:
     sqs = boto3.client("sqs")
     redactor = StreamingRedactor()
     committer = committer_from_env()
-    obslog.log_event(log, "worker_polling", queue_url=queue_url)
+    obslog.log_event(log, "worker_polling", provider="aws", queue_url=queue_url)
 
     while _running:
         resp = sqs.receive_message(
@@ -99,6 +99,56 @@ def run_sqs_loop(queue_url: str) -> None:
                     message_id=msg.get("MessageId"),
                     error=str(exc),
                 )
+
+
+def handle_servicebus_message(msg, receiver, redactor, committer) -> bool:
+    """Process one Service Bus message; returns True when committed.
+
+    Poison messages are dead-lettered EXPLICITLY — richer than SQS, where
+    the redrive policy only kicks in after repeated silent failures
+    (documented in docs/cloud-portability.md).
+    """
+    try:
+        record = json.loads(
+            b"".join(msg.body) if not isinstance(msg.body, (bytes, str)) else msg.body
+        )
+        clean = process_record(record, redactor)
+        committer.commit(record["tenant_id"], clean)
+        receiver.complete_message(msg)
+        return True
+    except (KeyError, ValueError) as exc:
+        obslog.log_event(
+            log,
+            "record_unprocessable",
+            level=logging.ERROR,
+            failure_mode="poison_message",
+            message_id=getattr(msg, "message_id", None),
+            error=str(exc),
+        )
+        receiver.dead_letter_message(
+            msg, reason="poison_message", error_description=str(exc)[:256]
+        )
+        return False
+
+
+def run_servicebus_loop(namespace: str, queue_name: str) -> None:
+    """Azure translation of run_sqs_loop (CLOUD_PROVIDER=azure)."""
+    from azure.identity import DefaultAzureCredential  # deferred
+    from azure.servicebus import ServiceBusClient  # deferred
+
+    redactor = StreamingRedactor()
+    committer = committer_from_env()
+    obslog.log_event(
+        log, "worker_polling", provider="azure", namespace=namespace, queue=queue_name
+    )
+
+    client = ServiceBusClient(namespace, credential=DefaultAzureCredential())
+    with client, client.get_queue_receiver(queue_name) as receiver:
+        while _running:
+            for msg in receiver.receive_messages(
+                max_message_count=10, max_wait_time=20
+            ):
+                handle_servicebus_message(msg, receiver, redactor, committer)
 
 
 def run_local(path: str) -> None:
@@ -133,6 +183,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.local_file:
         run_local(args.local_file)
+        return 0
+
+    # Provider-agnostic consume-loop selection (docs/cloud-portability.md):
+    # CLOUD_PROVIDER=azure -> Service Bus; aws/legacy -> SQS.
+    provider = os.getenv("CLOUD_PROVIDER", "")
+    if provider == "azure":
+        namespace = os.getenv("SERVICEBUS_NAMESPACE")
+        queue_name = os.getenv("SERVICEBUS_QUEUE")
+        if not namespace or not queue_name:
+            parser.error(
+                "CLOUD_PROVIDER=azure requires SERVICEBUS_NAMESPACE and SERVICEBUS_QUEUE"
+            )
+        run_servicebus_loop(namespace, queue_name)
         return 0
 
     queue_url = os.getenv("SQS_QUEUE_URL")

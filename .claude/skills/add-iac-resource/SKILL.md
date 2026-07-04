@@ -5,18 +5,30 @@ description: Add or modify Terraform resources in iac/ following this repo's con
 
 # Add an IaC resource
 
+## Multi-cloud rule (first!)
+
+The IaC has **two sibling roots** — `iac/aws` and `iac/azure` — and both are
+valid deployment targets (SPEC-004 REQ-INF-12). A resource added to one root
+MUST be added to the other in the same change, using the service translation
+in `docs/cloud-portability.md` (S3↔Blob, SQS↔Service Bus, IAM↔RBAC/ABAC, …).
+If no honest Azure/AWS equivalent exists, record the gap in that doc's
+"Known translation gaps" section instead.
+
+Azure-side tagging: there is no provider `default_tags` — merge
+`local.common_tags` into every resource's `tags` (see `iac/azure/main.tf`).
+
 ## Conventions (enforced in review)
 
-1. **Never tag `app:*` manually** — the provider `default_tags` block in
-   `iac/main.tf` injects all five cost tags. Adding them per-resource
-   causes perpetual plan diffs.
+1. **Never tag `app:*` manually** (AWS root) — the provider `default_tags`
+   block in `iac/aws/main.tf` injects all five cost tags. Adding them
+   per-resource causes perpetual plan diffs.
 2. **Naming**: `${var.app_name}-${var.env}-<purpose>`; bucket names append
    `-${data.aws_caller_identity.current.account_id}` for global uniqueness.
-3. **S3 posture** (copy the `data_lake` bucket block set in `iac/s3.tf`):
+3. **S3 posture** (copy the `data_lake` bucket block set in `iac/aws/s3.tf`):
    public access block, SSE (KMS for data-bearing buckets), versioning,
    lifecycle rules incl. `abort_incomplete_multipart_upload`.
 4. **IAM**: least privilege, resource-scoped ARNs; tenant-facing access must
-   be prefix-scoped under `tenants/<id>/` (pattern in `iac/iam.tf`).
+   be prefix-scoped under `tenants/<id>/` (pattern in `iac/aws/iam.tf`).
 5. **Secrets**: SSM SecureString at `/projects/multi-tenant-ingestion/<NAME>`
    with `lifecycle { ignore_changes = [value] }`; consumed via ECS `secrets`
    block. Commands in `iac/README.md`. Plain env vars go in the IaC.

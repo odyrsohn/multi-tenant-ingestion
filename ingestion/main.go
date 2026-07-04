@@ -34,18 +34,12 @@ func main() {
 	limiter := ratelimit.New(rate, burst, 10*time.Minute)
 	defer limiter.Close()
 
-	var pub queue.Publisher
-	if queueURL := os.Getenv("SQS_QUEUE_URL"); queueURL != "" {
-		p, err := queue.NewSQSPublisher(context.Background(), queueURL)
-		if err != nil {
-			logger.Error("sqs_init_failed", "err", err)
-			os.Exit(1)
-		}
-		pub = p
-		logger.Info("publishing_to_sqs", "queue_url", queueURL)
-	} else {
-		pub = &queue.LogPublisher{Logger: logger}
-		logger.Warn("local_log_sink_mode", "reason", "SQS_QUEUE_URL not set")
+	// Provider-agnostic queue selection: CLOUD_PROVIDER=aws|azure (or the
+	// legacy SQS_QUEUE_URL / local fallback). Adapters live in queue/.
+	pub, err := queue.FromEnv(context.Background(), logger)
+	if err != nil {
+		logger.Error("publisher_init_failed", "err", err)
+		os.Exit(1)
 	}
 
 	srv := &http.Server{

@@ -63,4 +63,4 @@ with `record_redacted`/`record_unprocessable` instead, or temporarily set
 
 New slice dimension → add the field to `Record`/`Client` (Go) and thread it
 through `obslog.log_event` calls (Python), then add a saved query in
-`iac/queries.tf`. Never repurpose an existing key for a new meaning.
+`iac/aws/queries.tf`. Never repurpose an existing key for a new meaning.
