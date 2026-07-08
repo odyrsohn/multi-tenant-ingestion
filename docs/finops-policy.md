@@ -5,7 +5,7 @@
 ## The rule
 
 All AWS resources in this project inherit five tags from the Terraform
-provider `default_tags` block (`iac/main.tf`):
+provider `default_tags` block (`iac/aws/main.tf`):
 
 | Tag               | Example                  | Answers                        |
 |-------------------|--------------------------|--------------------------------|

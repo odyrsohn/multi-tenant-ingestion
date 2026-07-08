@@ -44,3 +44,27 @@ variable "tenants" {
   type        = list(string)
   default     = ["acme", "globex"]
 }
+
+variable "ops_alert_email" {
+  description = "Email endpoint for ops alarms (empty = no subscription; subscribe other endpoints to the SNS topic out-of-band)"
+  type        = string
+  default     = ""
+}
+
+variable "queue_age_alarm_seconds" {
+  description = "Alarm when the oldest ingestion message exceeds this age (worker stalled)"
+  type        = number
+  default     = 300
+}
+
+variable "queue_backlog_threshold" {
+  description = "Alarm when visible ingestion messages stay above this for 15 minutes"
+  type        = number
+  default     = 1000
+}
+
+variable "dlq_growth_threshold" {
+  description = "Alarm when the DLQ grows by more than this many messages in 5 minutes"
+  type        = number
+  default     = 10
+}

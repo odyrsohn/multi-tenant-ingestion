@@ -14,7 +14,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-log = logging.getLogger(__name__)
+import obslog
+
+# Root logger's handler/formatter is installed by obslog.configure() in
+# worker.py's entrypoint; this logger just needs a name for propagation.
+log = logging.getLogger("redaction-worker.storage")
 
 
 def object_key(tenant_id: str, record_id: str | None = None) -> str:
@@ -47,6 +51,39 @@ class S3Committer:
         return key
 
 
+class BlobCommitter:
+    """Commits clean records to Azure Blob Storage — the Azure translation
+    of S3Committer (same tenant-prefixed key scheme; the ABAC role
+    conditions in iac/azure/rbac.tf enforce the same isolation).
+
+    `container_client` is injectable for tests; otherwise the Azure SDK is
+    imported lazily (exactly the boto3 pattern) and authenticated via
+    DefaultAzureCredential (managed identity in Container Apps, `az login`
+    locally).
+    """
+
+    def __init__(self, account_url: str, container: str, container_client=None):
+        self.container = container
+        if container_client is not None:
+            self.client = container_client
+            return
+        from azure.identity import DefaultAzureCredential  # deferred
+        from azure.storage.blob import BlobServiceClient  # deferred
+
+        service = BlobServiceClient(account_url, credential=DefaultAzureCredential())
+        self.client = service.get_container_client(container)
+
+    def commit(self, tenant_id: str, record: dict) -> str:
+        key = object_key(tenant_id, record.get("record_id"))
+        self.client.upload_blob(
+            name=key,
+            data=json.dumps(record).encode("utf-8"),
+            overwrite=True,
+            content_type="application/json",
+        )
+        return key
+
+
 class LocalCommitter:
     """Filesystem committer for docker-compose / tests."""
 
@@ -58,11 +95,24 @@ class LocalCommitter:
         path = self.root / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, indent=2))
-        log.info("committed %s", path)
+        obslog.log_event(log, "record_committed", tenant_id=tenant_id, path=str(path))
         return str(path)
 
 
 def committer_from_env():
+    """Provider-agnostic committer selection (docs/cloud-portability.md):
+    CLOUD_PROVIDER=azure -> Blob, =aws -> S3; unset keeps legacy behavior
+    (S3 if DATA_LAKE_BUCKET is set, else the local filesystem)."""
+    provider = os.getenv("CLOUD_PROVIDER", "")
+    if provider == "azure":
+        account_url = os.environ["BLOB_ACCOUNT_URL"]
+        container = os.environ["BLOB_CONTAINER"]
+        return BlobCommitter(account_url, container)
+    if provider == "aws":
+        return S3Committer(os.environ["DATA_LAKE_BUCKET"])
+    if provider:
+        raise ValueError(f"unknown CLOUD_PROVIDER {provider!r} (want aws or azure)")
+
     bucket = os.getenv("DATA_LAKE_BUCKET")
     if bucket:
         return S3Committer(bucket)
