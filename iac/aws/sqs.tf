@@ -35,6 +35,6 @@ resource "aws_cloudwatch_metric_alarm" "dlq_not_empty" {
     QueueName = aws_sqs_queue.ingestion_dlq.name
   }
 
-  alarm_actions = [aws_sns_topic.ops_alerts.arn]
-  ok_actions    = [aws_sns_topic.ops_alerts.arn]
+  alarm_actions = [data.aws_sns_topic.ops_alerts.arn]
+  ok_actions    = [data.aws_sns_topic.ops_alerts.arn]
 }

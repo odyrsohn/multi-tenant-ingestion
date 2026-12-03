@@ -45,11 +45,6 @@ variable "tenants" {
   default     = ["acme", "globex"]
 }
 
-variable "ops_alert_email" {
-  description = "Email endpoint for ops alarms (empty = no subscription; subscribe other endpoints to the SNS topic out-of-band)"
-  type        = string
-  default     = ""
-}
 
 variable "queue_age_alarm_seconds" {
   description = "Alarm when the oldest ingestion message exceeds this age (worker stalled)"

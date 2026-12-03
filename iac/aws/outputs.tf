@@ -15,7 +15,7 @@ output "tenant_policy_arns" {
 
 output "ops_alerts_topic_arn" {
   description = "SNS topic receiving queue-health alarm notifications"
-  value       = aws_sns_topic.ops_alerts.arn
+  value       = data.aws_sns_topic.ops_alerts.arn
 }
 
 output "dashboards" {

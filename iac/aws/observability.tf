@@ -3,16 +3,10 @@
 # view, one for technical pipeline health.
 
 # --- alert routing -----------------------------------------------------------
-resource "aws_sns_topic" "ops_alerts" {
-  name = "${var.app_name}-${var.env}-ops-alerts"
-}
-
-resource "aws_sns_topic_subscription" "ops_email" {
-  count = var.ops_alert_email != "" ? 1 : 0
-
-  topic_arn = aws_sns_topic.ops_alerts.arn
-  protocol  = "email"
-  endpoint  = var.ops_alert_email
+# Account-wide critical alerts topic (aya-ops infra/alerts, decision D12); its
+# single email subscription is managed there.
+data "aws_sns_topic" "ops_alerts" {
+  name = "critical-alerts"
 }
 
 # --- service log groups + metric filters -------------------------------------
@@ -85,8 +79,8 @@ resource "aws_cloudwatch_metric_alarm" "queue_message_age" {
     QueueName = aws_sqs_queue.ingestion.name
   }
 
-  alarm_actions = [aws_sns_topic.ops_alerts.arn]
-  ok_actions    = [aws_sns_topic.ops_alerts.arn]
+  alarm_actions = [data.aws_sns_topic.ops_alerts.arn]
+  ok_actions    = [data.aws_sns_topic.ops_alerts.arn]
 }
 
 # Sustained backlog: consumers are not keeping up with producers.
@@ -106,8 +100,8 @@ resource "aws_cloudwatch_metric_alarm" "queue_backlog" {
     QueueName = aws_sqs_queue.ingestion.name
   }
 
-  alarm_actions = [aws_sns_topic.ops_alerts.arn]
-  ok_actions    = [aws_sns_topic.ops_alerts.arn]
+  alarm_actions = [data.aws_sns_topic.ops_alerts.arn]
+  ok_actions    = [data.aws_sns_topic.ops_alerts.arn]
 }
 
 # DLQ actively rising: ongoing poisoning, not a parked one-off.
@@ -142,8 +136,8 @@ resource "aws_cloudwatch_metric_alarm" "dlq_rising" {
     }
   }
 
-  alarm_actions = [aws_sns_topic.ops_alerts.arn]
-  ok_actions    = [aws_sns_topic.ops_alerts.arn]
+  alarm_actions = [data.aws_sns_topic.ops_alerts.arn]
+  ok_actions    = [data.aws_sns_topic.ops_alerts.arn]
 }
 
 # --- technical health dashboard -----------------------------------------------
