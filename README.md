@@ -89,7 +89,7 @@ Terraform provisions two CloudWatch dashboards per env: **`…-business`**
 tier + Cost Explorer tag link) and **`…-ops`** (queue depth, oldest-message
 age, throughput, DLQ, throttles, redactions, alarm status). Queue-health
 alarms (message age, backlog, DLQ non-empty, DLQ rising) notify the
-`ops-alerts` SNS topic — set `ops_alert_email` to subscribe.
+the account-wide `critical-alerts` SNS topic (aya-ops `infra/alerts`).
 
 ## Structured logging & on-call slicing
 
