@@ -19,7 +19,16 @@ resource "aws_s3_bucket_versioning" "data_lake" {
   }
 }
 
+# A customer-managed key costs $1/month, so dev uses the free AWS-managed
+# aws/s3 key by default (var.enable_customer_managed_key). Objects are
+# encrypted with SSE-KMS either way.
+locals {
+  customer_managed_key_enabled = coalesce(var.enable_customer_managed_key, var.env != "dev")
+}
+
 resource "aws_kms_key" "data_lake" {
+  count = local.customer_managed_key_enabled ? 1 : 0
+
   description         = "CMK for ${var.app_name} ${var.env} data lake"
   enable_key_rotation = true
 }
@@ -30,7 +39,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data_lake" {
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm     = "aws:kms"
-      kms_master_key_id = aws_kms_key.data_lake.arn
+      kms_master_key_id = one(aws_kms_key.data_lake[*].arn) # null = aws/s3
     }
     bucket_key_enabled = true
   }

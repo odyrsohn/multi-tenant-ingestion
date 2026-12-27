@@ -46,6 +46,12 @@ variable "tenants" {
 }
 
 
+variable "enable_customer_managed_key" {
+  description = "Encrypt the data lake with a dedicated KMS key ($1/month) instead of the free AWS-managed aws/s3 key. Unset = off in dev, on elsewhere."
+  type        = bool
+  default     = null
+}
+
 variable "queue_age_alarm_seconds" {
   description = "Alarm when the oldest ingestion message exceeds this age (worker stalled)"
   type        = number
