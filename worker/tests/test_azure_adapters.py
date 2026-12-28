@@ -54,24 +54,30 @@ class TestCommitterSelection(unittest.TestCase):
             "BLOB_ACCOUNT_URL": "https://acct.blob.core.windows.net",
             "BLOB_CONTAINER": "data-lake",
         }
-        with mock.patch.dict("os.environ", env, clear=False):
-            with mock.patch.object(storage, "BlobCommitter") as blob_cls:
-                storage.committer_from_env()
+        with (
+            mock.patch.dict("os.environ", env, clear=False),
+            mock.patch.object(storage, "BlobCommitter") as blob_cls,
+        ):
+            storage.committer_from_env()
         blob_cls.assert_called_once_with(
             "https://acct.blob.core.windows.net", "data-lake"
         )
 
     def test_aws_provider_selects_s3(self):
         env = {"CLOUD_PROVIDER": "aws", "DATA_LAKE_BUCKET": "lake"}
-        with mock.patch.dict("os.environ", env, clear=False):
-            with mock.patch.object(storage, "S3Committer") as s3_cls:
-                storage.committer_from_env()
+        with (
+            mock.patch.dict("os.environ", env, clear=False),
+            mock.patch.object(storage, "S3Committer") as s3_cls,
+        ):
+            storage.committer_from_env()
         s3_cls.assert_called_once_with("lake")
 
     def test_unknown_provider_rejected(self):
-        with mock.patch.dict("os.environ", {"CLOUD_PROVIDER": "gcp"}, clear=False):
-            with self.assertRaises(ValueError):
-                storage.committer_from_env()
+        with (
+            mock.patch.dict("os.environ", {"CLOUD_PROVIDER": "gcp"}, clear=False),
+            self.assertRaises(ValueError),
+        ):
+            storage.committer_from_env()
 
     def test_unset_provider_keeps_local_fallback(self):
         import os

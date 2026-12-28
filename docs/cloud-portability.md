@@ -81,3 +81,6 @@ provider.
 3. **tflint** runs on the AWS root only (Azure ruleset not configured).
 4. Billing-metrics widget (AWS `AWS/Billing` namespace) has no Azure metric
    equivalent — the consumption budget + Cost Management fill that role.
+5. **Customer-managed key is optional on AWS only**: dev defaults to the
+   AWS-managed key (`enable_customer_managed_key`) to save $1/month.
+   `iac/azure` always creates its Key Vault CMK.

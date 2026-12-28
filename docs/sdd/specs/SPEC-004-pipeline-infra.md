@@ -25,8 +25,9 @@ deployment path are all IaC-defined (`iac/`, region `us-east-1`).
   the DLQ is non-empty.
 - **REQ-INF-2** The worker deletes a message only after a successful commit;
   unprocessable messages are left for redrive (never deleted, never ack'd).
-- **REQ-INF-3** Data lake: KMS CMK with rotation, versioning, public access
-  blocked, TLS-only bucket policy.
+- **REQ-INF-3** Data lake: SSE-KMS, versioning, public access blocked,
+  TLS-only bucket policy. Staging/prod use a CMK with rotation; dev uses the
+  AWS-managed `aws/s3` key by default (`enable_customer_managed_key`).
 - **REQ-INF-4** Lifecycle: `tenants/` objects transition STANDARD→IA (30d)
   →GLACIER (180d); noncurrent versions expire at 30d; incomplete multipart
   uploads abort at 7d.

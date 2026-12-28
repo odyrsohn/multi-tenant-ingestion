@@ -11,8 +11,8 @@ blobs stream through within a tight, constant memory profile.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator
 
 MASK_BYTE = ord("*")
 

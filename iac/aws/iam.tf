@@ -50,7 +50,7 @@ resource "aws_iam_role_policy" "worker" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
@@ -61,12 +61,14 @@ resource "aws_iam_role_policy" "worker" {
         Action   = ["s3:PutObject", "s3:PutObjectTagging"]
         Resource = "${aws_s3_bucket.data_lake.arn}/tenants/*"
       },
-      {
+      ],
+      # The aws/s3 managed key needs no grant: its key policy already covers
+      # same-account callers going through S3.
+      [for key in aws_kms_key.data_lake : {
         Effect   = "Allow"
         Action   = ["kms:GenerateDataKey", "kms:Decrypt"]
-        Resource = aws_kms_key.data_lake.arn
-      },
-    ]
+        Resource = key.arn
+    }])
   })
 }
 

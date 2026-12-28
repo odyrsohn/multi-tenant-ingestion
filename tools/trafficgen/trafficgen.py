@@ -27,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 KINDS = (
@@ -367,7 +367,7 @@ class S3Sink:
         self.put = 0
 
     def send(self, record: dict) -> str:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         key = f"tenants/{record['tenant_id']}/{now:%Y/%m/%d}/{record['record_id']}.json"
         self.client.put_object(
             Bucket=self.bucket,
