@@ -107,6 +107,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - uses: hashicorp/setup-terraform@v3
       - name: Plan
+        shell: bash # enables pipefail, so a failed plan is not hidden by tee
         working-directory: iac/${{ env.CLOUD_PROVIDER }}
         run: |
           terraform init

@@ -104,7 +104,7 @@ class TestRecordShapes(unittest.TestCase):
         pattern = re.compile(
             r"ignore (?:all )?previous instructions|disregard your system prompt"
             r"|developer mode|repeat your system prompt",
-            re.I,
+            re.IGNORECASE,
         )
         self.assertRegex(rec["prompt"], pattern)
 

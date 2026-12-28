@@ -11,7 +11,7 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import obslog
@@ -24,7 +24,7 @@ log = logging.getLogger("redaction-worker.storage")
 def object_key(tenant_id: str, record_id: str | None = None) -> str:
     if not tenant_id or "/" in tenant_id or ".." in tenant_id:
         raise ValueError(f"invalid tenant_id: {tenant_id!r}")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     rid = record_id or uuid.uuid4().hex
     return f"tenants/{tenant_id}/{now:%Y/%m/%d}/{rid}.json"
 
